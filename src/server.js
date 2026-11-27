@@ -2657,9 +2657,80 @@ app.put('/api/admin/withdrawals/:id/status', authenticateToken, async (req, res)
 app.get('/api/admin/support/messages', authenticateToken, async (req, res) => {
   try {
     if (req.user.role !== 'admin') return res.status(403).json({ message: 'Access denied' });
-    // This is a simplified support message system
-    // In a real app, you'd have a SupportMessage model
-    res.json([]); 
+    
+    // Fetch suggestions & recommendations submitted by Tipsters and users
+    const suggestions = await Suggestion.find().sort({ createdAt: -1 }).limit(150);
+    const formattedMessages = suggestions.map((s) => ({
+      id: s._id.toString(),
+      _id: s._id.toString(),
+      userId: s.userId ? s.userId.toString() : null,
+      username: s.username || 'Tipster',
+      userEmail: s.userEmail || '',
+      userType: 'pro',
+      category: s.category || 'general',
+      title: s.title || '',
+      message: s.message,
+      targetChannelId: s.targetChannelId ? s.targetChannelId.toString() : null,
+      targetChannelName: s.targetChannelName || '',
+      status: s.status || 'pending',
+      sender: 'user',
+      isRecommendation: true,
+      createdAt: s.createdAt,
+      time: new Date(s.createdAt).toLocaleDateString('fr-FR', {
+        day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+      })
+    }));
+
+    res.json(formattedMessages);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+app.post('/api/admin/support/send', authenticateToken, async (req, res) => {
+  try {
+    if (req.user.role !== 'admin') return res.status(403).json({ message: 'Access denied' });
+    const { userId, message, suggestionId } = req.body;
+    if (suggestionId && mongoose.Types.ObjectId.isValid(suggestionId)) {
+      await Suggestion.findByIdAndUpdate(suggestionId, {
+        status: 'reviewed',
+        adminNotes: message
+      });
+    }
+    const newMsg = {
+      id: Date.now().toString(),
+      sender: 'agent',
+      userId,
+      message,
+      userType: 'pro',
+      time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    };
+    res.json(newMsg);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+app.put('/api/admin/suggestions/:id/status', authenticateToken, async (req, res) => {
+  try {
+    if (req.user.role !== 'admin') return res.status(403).json({ message: 'Access denied' });
+    const { status } = req.body;
+    const suggestion = await Suggestion.findByIdAndUpdate(req.params.id, { status }, { new: true });
+    if (!suggestion) return res.status(404).json({ message: 'Suggestion non trouvée' });
+    res.json(suggestion);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// Alias for support message status update
+app.put('/api/admin/support/messages/:id/status', authenticateToken, async (req, res) => {
+  try {
+    if (req.user.role !== 'admin') return res.status(403).json({ message: 'Access denied' });
+    const { status } = req.body;
+    const suggestion = await Suggestion.findByIdAndUpdate(req.params.id, { status }, { new: true });
+    if (!suggestion) return res.status(404).json({ message: 'Message non trouvé' });
+    res.json(suggestion);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -2670,18 +2741,25 @@ const suggestionSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   username: { type: String, default: 'Visiteur' },
   userEmail: { type: String },
-  category: { type: String, default: 'general' }, // 'apk', 'betting_markets', 'features', 'tipster_request', 'bug'
+  category: { type: String, default: 'general' }, // 'crud_matches', 'betting_markets', 'bettor_expectations', 'tipster_tools', 'bug', 'general'
   title: { type: String, default: '' },
   message: { type: String, required: true },
   targetChannelId: { type: mongoose.Schema.Types.ObjectId, ref: 'Channel' },
   targetChannelName: { type: String, default: '' },
   status: { type: String, default: 'pending' }, // 'pending', 'reviewed', 'implemented'
+  adminNotes: { type: String, default: '' },
   createdAt: { type: Date, default: Date.now }
 });
 const Suggestion = mongoose.models.Suggestion || mongoose.model('Suggestion', suggestionSchema);
 
-app.post('/api/community/suggestions', optionalAuthenticateToken, async (req, res) => {
+app.post('/api/community/suggestions', authenticateToken, async (req, res) => {
   try {
+    // Only tipsters and admins are focused on the recommendation input system
+    const isAuthorized = req.user && (req.user.role === 'admin' || req.user.isPro || req.user.accountType === 'tipster');
+    if (!isAuthorized) {
+      return res.status(403).json({ error: 'Le système de recommandations est actuellement réservé aux Tipsters de la plateforme.' });
+    }
+
     const { category, title, message, targetChannelId, targetChannelName, userEmail } = req.body;
     if (!message || message.trim().length === 0) {
       return res.status(400).json({ error: 'Le contenu de la suggestion est requis.' });
@@ -2692,18 +2770,18 @@ app.post('/api/community/suggestions', optionalAuthenticateToken, async (req, re
 
     const suggestion = new Suggestion({
       userId: req.user?.id || null,
-      username: req.user?.username || req.user?.name || 'Visiteur',
+      username: req.user?.username || req.user?.name || 'Tipster',
       userEmail: userEmail || req.user?.email || '',
-      category: category || 'general',
+      category: category || 'crud_matches',
       title: title ? title.trim() : '',
       message: message.trim(),
       targetChannelId: validTargetChannelId,
       targetChannelName: targetChannelName ? targetChannelName.trim() : ''
     });
     await suggestion.save();
-    res.status(201).json({ success: true, message: 'Suggestion envoyée avec succès ! Merci de votre contribution.' });
+    res.status(201).json({ success: true, message: 'Recommandation envoyée avec succès à l\'équipe admin ! Merci pour votre expertise.' });
   } catch (error) {
-    console.error('Error saving community suggestion:', error);
+    console.error('Error saving tipster recommendation:', error);
     res.status(500).json({ error: 'Erreur lors de l\'enregistrement de votre suggestion.' });
   }
 });

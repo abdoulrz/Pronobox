@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DynamicWidthBar } from '../../common/DynamicWidthBar';
+import { CommunitySuggestionBox } from '../../common/CommunitySuggestionBox';
 
 interface ProDashboardProps {
   user: any;
@@ -193,6 +194,9 @@ export const ProDashboard: React.FC<ProDashboardProps> = ({ user, userChannels }
           </div>
         </div>
       </div>
+
+      {/* Tipster Recommendations & Feedback Box */}
+      <CommunitySuggestionBox context="dashboard" className="mt-8" />
     </div>
   );
 };

@@ -386,6 +386,18 @@ export const sendAdminSupportMessage = async (data: any) => {
   }
 };
 
+export const updateSuggestionStatus = async (id: string, status: string) => {
+  try {
+    const response = await api.put(`/admin/suggestions/${id}/status`, { status });
+    return response.data;
+  } catch (error) {
+    if (localStorage.getItem('fallbackMode') === 'true') {
+      return { success: true, id, status };
+    }
+    throw error;
+  }
+};
+
 // --- Transaction Services ---
 export const createTransaction = async (data: any) => {
   try {

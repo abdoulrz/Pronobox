@@ -2,46 +2,44 @@ import React, { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 
 interface CommunitySuggestionBoxProps {
-  context?: 'home' | 'channels';
+  context?: 'home' | 'channels' | 'dashboard';
   targetChannelId?: string;
   targetChannelName?: string;
   className?: string;
 }
 
 export const CommunitySuggestionBox: React.FC<CommunitySuggestionBoxProps> = ({
-  context = 'home',
+  context = 'dashboard',
   targetChannelId,
   targetChannelName,
   className = ''
 }) => {
-  const { user } = useAuth();
-  const [category, setCategory] = useState<string>(
-    context === 'channels' ? 'tipster_request' : 'apk'
-  );
+  const { user, isTipster, isAdmin } = useAuth();
+  const [category, setCategory] = useState<string>('crud_matches');
+  const [title, setTitle] = useState<string>('');
   const [message, setMessage] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitted, setSubmitted] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
-  const homeCategories = [
-    { id: 'apk', label: '📱 App Mobile (APK)', desc: 'Idée ou retour pour l\'application' },
-    { id: 'betting_markets', label: '⚽ Marchés & Paris', desc: 'Nouveaux championnats ou types de pronostics' },
-    { id: 'features', label: '💡 Fonctionnalité', desc: 'Une nouvelle idée pour le site' },
-    { id: 'bug', label: '🐞 Signaler un Bug', desc: 'Un problème technique' }
-  ];
+  // The recommendation input system is strictly focused on Tipsters for now
+  const canAccess = isTipster || isAdmin || user?.accountType === 'tipster' || user?.isPro;
+  if (!canAccess) {
+    return null;
+  }
 
-  const channelsCategories = [
-    { id: 'tipster_request', label: '📣 Match à Analyser', desc: 'Proposer une affiche aux tipsters' },
-    { id: 'betting_markets', label: '📊 Marché Souhaité', desc: 'Ex: Over/Under buts, BTTS, Double Chance' },
-    { id: 'general', label: '💬 Suggestion Générale', desc: 'Pour animer le canal' }
+  const tipsterCategories = [
+    { id: 'crud_matches', label: '🛠️ CRUD Pronos & Matchs', desc: 'Gestion, modification, annulation ou édition des pronostics' },
+    { id: 'betting_markets', label: '📊 Marchés & Cotes', desc: 'Over/Under buts, BTTS, handicaps, nouvelles ligues' },
+    { id: 'bettor_expectations', label: '👥 Attentes Abonnés', desc: 'Besoins exprimés par vos parieurs et outils d\'interaction' },
+    { id: 'tipster_tools', label: '💡 Outils & Dashboard', desc: 'Fonctionnalités pour optimiser la publication et le suivi' },
+    { id: 'bug', label: '🐞 Signaler un Bug', desc: 'Problème technique sur l\'APK ou l\'interface' }
   ];
-
-  const categories = context === 'channels' ? channelsCategories : homeCategories;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim()) {
-      setErrorMsg('Veuillez saisir votre suggestion.');
+      setErrorMsg('Veuillez saisir votre recommandation.');
       return;
     }
 
@@ -62,9 +60,11 @@ export const CommunitySuggestionBox: React.FC<CommunitySuggestionBoxProps> = ({
         headers,
         body: JSON.stringify({
           category,
+          title: title.trim() || undefined,
           message: message.trim(),
           targetChannelId: targetChannelId || undefined,
-          targetChannelName: targetChannelName || undefined
+          targetChannelName: targetChannelName || undefined,
+          userEmail: user?.email || undefined
         })
       });
 
@@ -75,11 +75,12 @@ export const CommunitySuggestionBox: React.FC<CommunitySuggestionBoxProps> = ({
 
       setSubmitted(true);
       setMessage('');
+      setTitle('');
       setTimeout(() => {
         setSubmitted(false);
       }, 5000);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Impossible d\'envoyer votre suggestion.');
+      setErrorMsg(err.message || 'Impossible d\'envoyer votre recommandation.');
     } finally {
       setIsSubmitting(false);
     }
@@ -93,24 +94,22 @@ export const CommunitySuggestionBox: React.FC<CommunitySuggestionBoxProps> = ({
       <div className="relative z-10">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-brand-green/15 text-brand-green flex items-center justify-center font-black text-lg border border-brand-green/30 shrink-0">
-              💡
+            <div className="w-9 h-9 rounded-2xl bg-amber-500/15 text-amber-500 dark:text-amber-400 flex items-center justify-center font-black text-lg border border-amber-500/30 shrink-0">
+              🎯
             </div>
             <div>
               <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white leading-tight">
                 {context === 'channels' 
-                  ? (targetChannelName ? `Suggestions pour ${targetChannelName}` : 'Suggérer un match aux Tipsters') 
-                  : 'Boîte à Idées & Retours'}
+                  ? (targetChannelName ? `Recommandations pour ${targetChannelName}` : 'Recommandations & Retours Tipster') 
+                  : 'Boîte à Recommandations Tipster'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {context === 'channels'
-                  ? 'Demandez une analyse sur un match précis ou un marché particulier'
-                  : 'Partagez vos idées pour l\'APK mobile et les futures fonctionnalités'}
+                Guidez l'équipe sur les options CRUD, marchés et outils pour piloter vos canaux et répondre aux attentes des parieurs.
               </p>
             </div>
           </div>
-          <span className="self-start sm:self-center text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-brand-green/10 text-brand-green border border-brand-green/20">
-            Co-construction
+          <span className="self-start sm:self-center text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+            Espace Tipster
           </span>
         </div>
 
@@ -118,10 +117,10 @@ export const CommunitySuggestionBox: React.FC<CommunitySuggestionBoxProps> = ({
           <div className="p-4 rounded-2xl bg-green-500/10 border border-green-500/25 text-center space-y-1.5 animate-fadeIn">
             <div className="text-2xl">🎉</div>
             <h4 className="text-sm font-black text-green-600 dark:text-green-400">
-              Merci pour votre contribution !
+              Merci pour votre recommandation !
             </h4>
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              Votre suggestion a été transmise avec succès à l'équipe PronosBox.
+              Elle a été transmise directement à l'équipe d'administration dans la section <strong>Support</strong>.
             </p>
           </div>
         ) : (
@@ -132,11 +131,12 @@ export const CommunitySuggestionBox: React.FC<CommunitySuggestionBoxProps> = ({
                 Thématique
               </label>
               <div className="flex flex-wrap gap-1.5">
-                {categories.map((cat) => (
+                {tipsterCategories.map((cat) => (
                   <button
                     type="button"
                     key={cat.id}
                     onClick={() => setCategory(cat.id)}
+                    title={cat.desc}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                       category === cat.id
                         ? 'bg-brand-green text-white shadow-sm'
@@ -153,20 +153,16 @@ export const CommunitySuggestionBox: React.FC<CommunitySuggestionBoxProps> = ({
             <div className="space-y-1">
               <div className="relative">
                 <textarea
-                  rows={2}
-                  maxLength={350}
+                  rows={3}
+                  maxLength={500}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder={
-                    context === 'channels'
-                      ? 'Ex: Pouvez-vous analyser Real vs Barça avec un prono Over 2.5 buts ?'
-                      : 'Ex: Ce serait super d\'ajouter des notifications de scores en direct sur l\'APK...'
-                  }
+                  placeholder="Ex: Pour mieux répondre aux attentes de mes abonnés, il serait utile de pouvoir modifier l'intitulé d'un prono avant le coup d'envoi et d'intégrer le marché 'Les 2 équipes marquent'..."
                   className="w-full bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-2xl p-3 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-brand-green focus:ring-1 focus:ring-brand-green resize-none transition-all"
                   required
                 />
                 <span className="absolute right-3 bottom-2 text-[10px] text-slate-400 font-medium">
-                  {message.length}/350
+                  {message.length}/500
                 </span>
               </div>
               {errorMsg && (
@@ -177,7 +173,7 @@ export const CommunitySuggestionBox: React.FC<CommunitySuggestionBoxProps> = ({
             {/* Submit button */}
             <div className="flex justify-between items-center pt-1">
               <span className="text-[11px] text-slate-400">
-                {user ? `Posté en tant que @${user.username}` : 'Post anonyme bienvenu'}
+                {user ? `Posté en tant que @${user.username}` : 'Tipster certifié'}
               </span>
               <button
                 type="submit"
@@ -191,7 +187,7 @@ export const CommunitySuggestionBox: React.FC<CommunitySuggestionBoxProps> = ({
                   </>
                 ) : (
                   <>
-                    <span>Envoyer la suggestion</span>
+                    <span>Transmettre à l'Admin</span>
                     <span>→</span>
                   </>
                 )}

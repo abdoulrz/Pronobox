@@ -1,7 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useChannelData } from '../contexts/ChannelContext';
-import { CommunitySuggestionBox } from '../components/common/CommunitySuggestionBox';
 import { RecommendedChannelsBox } from '../components/common/RecommendedChannelsBox';
 
 // ── "Votre journée foot" Live Matches & Campaign Section ──────────────────────
@@ -668,9 +667,6 @@ const TipsterAvatar: React.FC<{
           </div>
         )}
       </div>
-
-      {/* ── Boîte à Idées & Retours Communauté (Option A) ───────────── */}
-      <CommunitySuggestionBox context="home" />
 
       {/* ── Discover BET-EDUC ────────────────────────────────────────── */}
       <div>

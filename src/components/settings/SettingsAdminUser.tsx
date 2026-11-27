@@ -21,7 +21,7 @@ export interface UserData {
 }
 
 export interface SupportMessage {
-  id: number;
+  id: number | string;
   sender: 'system' | 'user' | 'agent';
   message: string;
   time: string;
@@ -29,6 +29,13 @@ export interface SupportMessage {
   userId?: string;
   username?: string;
   userType?: 'standard' | 'pro' | null;
+  category?: string;
+  title?: string;
+  targetChannelName?: string;
+  targetChannelId?: string;
+  status?: string;
+  isRecommendation?: boolean;
+  adminNotes?: string;
 }
 
 export interface Transaction {

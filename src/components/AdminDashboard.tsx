@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { WS_EVENTS } from '../services/WebSocketService';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { getUsers, updateUserByAdmin, getAdminTransactions, getAdminWithdrawals, getSupportMessages, updateWithdrawalStatus, sendAdminSupportMessage } from '../services/api';
+import { getUsers, updateUserByAdmin, getAdminTransactions, getAdminWithdrawals, getSupportMessages, updateWithdrawalStatus, sendAdminSupportMessage, updateSuggestionStatus } from '../services/api';
 import { UserData, SupportMessage, Transaction, WithdrawalRequest } from './settings/SettingsAdminUser';
 import { useAuth } from '../contexts/AuthContext';
 import { useChannelData } from '../contexts/ChannelContext';
@@ -249,6 +249,38 @@ const AdminDashboard = () => {
   const handleReplyToSupportMessage = (userId: string, username: string, userType: any) => {
     setSelectedUser({ id: userId, username, isPro: userType === 'pro' } as any);
     setShowSupportChat(true);
+  };
+
+  const handleUpdateSuggestionStatus = async (id: string | number, newStatus: string) => {
+    try {
+      await updateSuggestionStatus(id.toString(), newStatus);
+      setSupportMessages(prev => prev.map(m => m.id === id ? { ...m, status: newStatus } : m));
+    } catch (err) {
+      console.error('Error updating suggestion status:', err);
+    }
+  };
+
+  const getCategoryLabel = (cat?: string) => {
+    switch (cat) {
+      case 'crud_matches': return { label: '🛠️ CRUD Pronos & Matchs', color: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' };
+      case 'betting_markets': return { label: '📊 Marchés & Cotes', color: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20' };
+      case 'bettor_expectations': return { label: '👥 Attentes Abonnés', color: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20' };
+      case 'tipster_tools': return { label: '💡 Outils & Dashboard', color: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' };
+      case 'bug': return { label: '🐞 Bug Technique', color: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20' };
+      default: return { label: cat ? `📌 ${cat}` : '💬 Recommandation', color: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20' };
+    }
+  };
+
+  const getStatusBadge = (status?: string) => {
+    switch (status) {
+      case 'implemented':
+        return { label: 'Intégré', bg: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30', icon: '✅' };
+      case 'reviewed':
+        return { label: 'Examiné', bg: 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30', icon: '👀' };
+      case 'pending':
+      default:
+        return { label: 'En attente', bg: 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30', icon: '⏳' };
+    }
   };
   
   const filteredUsers = usersData.filter(u => 
@@ -677,27 +709,181 @@ const AdminDashboard = () => {
 
           {activeTab === 'support' && (
             <div className="space-y-6">
-              <h3 className="text-lg font-black text-slate-800 dark:text-white uppercase tracking-tight">Support Client</h3>
-              <div className="bg-white dark:bg-brand-navy-2 rounded-2xl border border-slate-200 dark:border-brand-slate overflow-hidden shadow-sm flex flex-col h-[500px]">
-                <div className="p-4 border-b border-slate-200 dark:border-brand-slate flex gap-2">
-                  <button onClick={() => setActiveUserTypeFilter('all')} className={`px-3 py-1 text-xs font-bold rounded-lg ${activeUserTypeFilter === 'all' ? 'bg-brand-green/10 text-brand-green' : 'bg-slate-100 dark:bg-brand-navy-3 text-slate-500'}`}>Tous</button>
-                  <button onClick={() => setActiveUserTypeFilter('pro')} className={`px-3 py-1 text-xs font-bold rounded-lg ${activeUserTypeFilter === 'pro' ? 'bg-brand-gold/10 text-brand-gold' : 'bg-slate-100 dark:bg-brand-navy-3 text-slate-500'}`}>Pro</button>
-                  <button onClick={() => setActiveUserTypeFilter('standard')} className={`px-3 py-1 text-xs font-bold rounded-lg ${activeUserTypeFilter === 'standard' ? 'bg-blue-500/10 text-blue-500' : 'bg-slate-100 dark:bg-brand-navy-3 text-slate-500'}`}>Standard</button>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-black text-slate-800 dark:text-white uppercase tracking-tight flex items-center gap-2">
+                    <span>Support Client & Recommandations Tipsters</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Consultez et traitez les attentes des parieurs et retours CRUD formulés par vos Tipsters
+                  </p>
                 </div>
-                <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                  {supportMessages.filter(m => activeUserTypeFilter === 'all' || m.userType === activeUserTypeFilter).map(msg => (
-                    <div key={msg.id} className={`flex flex-col max-w-2xl ${msg.sender === 'agent' ? 'ml-auto items-end' : 'mr-auto items-start'}`}>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-bold text-slate-700 dark:text-slate-300">{msg.sender === 'agent' ? 'Support (Vous)' : msg.username || 'Utilisateur'}</span>
-                        <span className="text-[9px] text-slate-400">{msg.time}</span>
-                        {msg.sender === 'user' && <button onClick={() => handleReplyToSupportMessage(msg.userId || '', msg.username || '', msg.userType)} className="text-[10px] text-brand-green hover:underline">Répondre</button>}
+
+                {/* Metrics pill */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-brand-navy-3 border border-slate-200 dark:border-brand-slate text-xs font-bold text-slate-700 dark:text-slate-300">
+                    Total: <strong className="text-brand-green">{supportMessages.length}</strong>
+                  </span>
+                  <span className="px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs font-bold text-amber-600 dark:text-amber-400">
+                    🎯 Tipsters (Pro): <strong>{supportMessages.filter(m => m.userType === 'pro' || m.isRecommendation).length}</strong>
+                  </span>
+                  <span className="px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs font-bold text-rose-600 dark:text-rose-400">
+                    ⏳ En attente: <strong>{supportMessages.filter(m => (m.userType === 'pro' || m.isRecommendation) && (!m.status || m.status === 'pending')).length}</strong>
+                  </span>
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-brand-navy-2 rounded-2xl border border-slate-200 dark:border-brand-slate overflow-hidden shadow-sm flex flex-col min-h-[550px]">
+                {/* Filter bar */}
+                <div className="p-4 border-b border-slate-200 dark:border-brand-slate flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-brand-navy-3/30">
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setActiveUserTypeFilter('all')}
+                      className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                        activeUserTypeFilter === 'all'
+                          ? 'bg-brand-green text-white shadow-sm'
+                          : 'bg-slate-100 dark:bg-brand-navy-3 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-brand-navy-2'
+                      }`}
+                    >
+                      Tous ({supportMessages.length})
+                    </button>
+                    <button
+                      onClick={() => setActiveUserTypeFilter('pro')}
+                      className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer ${
+                        activeUserTypeFilter === 'pro'
+                          ? 'bg-amber-500 text-white shadow-sm'
+                          : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20'
+                      }`}
+                    >
+                      <span>🎯 Recommandations Tipsters (Pro)</span>
+                      <span className="text-[10px] bg-black/15 px-1.5 py-0.5 rounded-full">
+                        {supportMessages.filter(m => m.userType === 'pro' || m.isRecommendation).length}
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => setActiveUserTypeFilter('standard')}
+                      className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                        activeUserTypeFilter === 'standard'
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20'
+                      }`}
+                    >
+                      Standard ({supportMessages.filter(m => m.userType === 'standard' && !m.isRecommendation).length})
+                    </button>
+                  </div>
+                </div>
+
+                {/* Message cards feed */}
+                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+                  {supportMessages
+                    .filter(m => activeUserTypeFilter === 'all' || m.userType === activeUserTypeFilter || (activeUserTypeFilter === 'pro' && m.isRecommendation))
+                    .map(msg => {
+                      const isTipsterProno = msg.userType === 'pro' || msg.isRecommendation;
+                      const catInfo = getCategoryLabel(msg.category);
+                      const statusInfo = getStatusBadge(msg.status);
+
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`p-4 sm:p-5 rounded-2xl border transition-all ${
+                            isTipsterProno
+                              ? 'bg-amber-500/5 dark:bg-amber-500/[0.03] border-amber-500/20 hover:border-amber-500/35'
+                              : 'bg-slate-50 dark:bg-brand-navy-3 border-slate-200 dark:border-brand-slate'
+                          }`}
+                        >
+                          {/* Card Header */}
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200/60 dark:border-brand-slate/40">
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                              <span className="font-extrabold text-sm text-slate-800 dark:text-white flex items-center gap-1.5">
+                                {isTipsterProno && <span>🎯</span>}
+                                @{msg.username || 'Utilisateur'}
+                              </span>
+
+                              {isTipsterProno ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                                  Tipster Certifié
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-500/10 text-blue-500 border border-blue-500/20">
+                                  Standard
+                                </span>
+                              )}
+
+                              {/* Category Badge */}
+                              {msg.category && (
+                                <span className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold border ${catInfo.color}`}>
+                                  {catInfo.label}
+                                </span>
+                              )}
+
+                              {/* Target Channel Badge */}
+                              {msg.targetChannelName && (
+                                <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-brand-navy-2 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-brand-slate">
+                                  📺 {msg.targetChannelName}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2 self-start sm:self-center">
+                              {/* Status Badge & Interactive Selector */}
+                              {isTipsterProno && (
+                                <div className="flex items-center gap-1">
+                                  <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full border ${statusInfo.bg}`}>
+                                    {statusInfo.icon} {statusInfo.label}
+                                  </span>
+
+                                  {/* Quick status cycle buttons */}
+                                  <select
+                                    value={msg.status || 'pending'}
+                                    onChange={(e) => handleUpdateSuggestionStatus(msg.id, e.target.value)}
+                                    className="text-[11px] font-bold bg-white dark:bg-brand-navy-2 border border-slate-200 dark:border-brand-slate rounded-lg px-2 py-1 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-brand-green cursor-pointer"
+                                    title="Changer le statut"
+                                  >
+                                    <option value="pending">⏳ En attente</option>
+                                    <option value="reviewed">👀 Examiné</option>
+                                    <option value="implemented">✅ Intégré</option>
+                                  </select>
+                                </div>
+                              )}
+
+                              <span className="text-[10px] text-slate-400 font-medium">
+                                {msg.time}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Message Body */}
+                          <div className="text-slate-800 dark:text-slate-200 text-sm leading-relaxed whitespace-pre-line font-normal">
+                            {msg.message}
+                          </div>
+
+                          {/* Footer with Reply button */}
+                          <div className="flex items-center justify-between pt-3 mt-3 border-t border-slate-100 dark:border-brand-slate/30 text-xs">
+                            <span className="text-[11px] text-slate-400">
+                              {isTipsterProno ? 'Recommandation axée sur le CRUD & gestion parieurs' : 'Ticket support utilisateur'}
+                            </span>
+                            <button
+                              onClick={() => handleReplyToSupportMessage(msg.userId || '', msg.username || '', msg.userType || 'pro')}
+                              className="px-3 py-1.5 rounded-xl bg-brand-green/10 hover:bg-brand-green/20 text-brand-green text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <span>💬 Répondre</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                  {supportMessages.filter(m => activeUserTypeFilter === 'all' || m.userType === activeUserTypeFilter || (activeUserTypeFilter === 'pro' && m.isRecommendation)).length === 0 && (
+                    <div className="text-center py-16 text-slate-500 dark:text-slate-400 space-y-2">
+                      <div className="text-4xl">📭</div>
+                      <div className="font-bold text-sm text-slate-700 dark:text-slate-300">
+                        Aucun message de support ou recommandation tipster
                       </div>
-                      <div className={`p-3 rounded-2xl ${msg.sender === 'agent' ? 'bg-brand-green text-white rounded-tr-sm' : msg.sender === 'system' ? 'bg-slate-100 dark:bg-brand-navy-3 text-slate-600 dark:text-slate-300' : 'bg-slate-100 dark:bg-brand-navy-3 text-slate-800 dark:text-white rounded-tl-sm border border-slate-200 dark:border-brand-slate'}`}>
-                        <p className="text-sm leading-relaxed">{msg.message}</p>
-                      </div>
+                      <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                        Les recommandations soumises par les Tipsters concernant les options CRUD, marchés et attentes apparaîtront automatiquement ici.
+                      </p>
                     </div>
-                  ))}
-                  {supportMessages.length === 0 && <div className="text-center py-10 text-slate-500">Aucun message de support</div>}
+                  )}
                 </div>
               </div>
             </div>
